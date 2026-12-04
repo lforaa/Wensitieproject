@@ -1,0 +1,35 @@
+/* Bu bloğu src/index.css dosyasının EN ALTINA ekle */
+
+/* ===== Koyu tema (html.dark) =====
+   Açık zeminli bölümlerin renkleri koyuya çevrilir. Zaten koyu olan
+   alanlar (üst menü, harita, popup'lar) olduğu gibi kalır. */
+.dark { color-scheme: dark; }
+.dark body { background-color: #0d1218; color: #e8e2d6; }
+
+.dark .bg-cream-50 { background-color: #0d1218; }
+.dark .bg-cream-100 { background-color: #151b24; }
+.dark .bg-cream-100\/40 { background-color: rgba(21, 27, 36, 0.4); }
+.dark .bg-cream-100\/60 { background-color: rgba(21, 27, 36, 0.6); }
+.dark .bg-cream-100\/70 { background-color: rgba(21, 27, 36, 0.7); }
+.dark .bg-cream-200 { background-color: #1d2530; }
+.dark .bg-white { background-color: #161c25; }
+.dark .bg-white\/60 { background-color: rgba(22, 28, 37, 0.6); }
+
+.dark .text-ink-800 { color: #f3eee4; }
+.dark .text-ink-700 { color: #e3dccd; }
+.dark .text-ink-600 { color: #c6beae; }
+.dark .text-ink-500 { color: #a79f90; }
+.dark .text-ink-400 { color: #8b97a5; }
+.dark .text-terracotta-600,
+.dark .text-terracotta-500 { color: #e07a5f; }
+.dark .text-neon-600 { color: #5ad1c7; }
+
+.dark .border-cream-200 { border-color: #26303d; }
+.dark .divide-cream-200 > :not([hidden]) ~ :not([hidden]) { border-color: #26303d; }
+.dark .border-ink-500\/15,
+.dark .border-ink-500\/20,
+.dark .border-ink-500\/30,
+.dark .border-ink-500\/50 { border-color: rgba(255, 255, 255, 0.12); }
+
+.dark .scrollbar-thin { scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.dark .scrollbar-thin::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.25); }
