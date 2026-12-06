@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, MapPin, Eye, Share2, MessageSquare, Send, AlertTriangle } from 'lucide-react';
-import { supabase, type News, type Province, type Comment, categoryLabel, timeAgo } from '@/lib/supabase';
+import { ArrowLeft, Eye, Share2, MessageSquare, Send, AlertTriangle } from 'lucide-react';
+import { supabase, type News, type Province, type Comment, timeAgo } from '@/lib/supabase';
 import { useProvinces, findProvinceByCode } from '@/hooks/useProvinces';
 import { EmptyStateLight } from '@/components/EmptyState';
 import { useAuth } from '@/context/AuthContext';
 import Footer from '@/components/Footer';
+import NewsArticleView from '@/components/NewsArticleView';
 
 export default function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -103,58 +104,25 @@ export default function NewsDetailPage() {
 
   return (
     <>
-      <article className="mx-auto max-w-3xl px-4 py-8">
+      <article className="mx-auto min-w-0 max-w-3xl px-4 py-8">
         <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-ink-600 hover:text-terracotta-600">
           <ArrowLeft className="h-4 w-4" /> Geri
         </Link>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full bg-terracotta-500/15 px-2 py-0.5 font-medium text-terracotta-600">
-            {categoryLabel(news.category)}
-          </span>
-          {province && (
-            <Link
-              to={`/il/${province.code}`}
-              className="inline-flex items-center gap-1 rounded-full bg-neon-500/15 px-2 py-0.5 font-medium text-neon-600 hover:bg-neon-500/25"
-            >
-              <MapPin className="h-3 w-3" /> {province.name}
-            </Link>
-          )}
-          <span className="text-ink-500">{timeAgo(news.created_at)}</span>
+        <div className="mt-4">
+          <NewsArticleView
+            category={news.category}
+            province={province}
+            timeLabel={timeAgo(news.created_at)}
+            title={news.title}
+            summary={news.summary}
+            imageUrl={news.image_url}
+            body={news.body}
+            attachments={news.attachments ?? []}
+            tags={news.tags ?? []}
+            sourceUrl={news.source_url}
+          />
         </div>
-
-        <h1 className="mt-3 text-balance font-display text-3xl font-bold leading-tight text-ink-800 sm:text-4xl">
-          {news.title}
-        </h1>
-
-        {news.summary && <p className="mt-4 text-lg text-ink-700">{news.summary}</p>}
-
-        {news.image_url && (
-          <figure className="mt-6 overflow-hidden rounded-2xl bg-ink-100">
-            <img src={news.image_url} alt={news.title} className="w-full object-cover" />
-          </figure>
-        )}
-
-        {news.body && (
-          <div className="prose prose-stone mt-6 max-w-none">
-            <p className="whitespace-pre-line text-ink-700">{news.body}</p>
-          </div>
-        )}
-
-        {!news.body && !news.summary && (
-          <p className="mt-6 text-ink-500">Bu haberın detay metni henüz eklenmedi.</p>
-        )}
-
-        {news.source_url && (
-          <a
-            href={news.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-6 inline-flex items-center gap-1.5 rounded-lg border border-ink-500/30 bg-white px-4 py-2 text-sm font-medium text-ink-700 hover:border-terracotta-500 hover:text-terracotta-600"
-          >
-            <ExternalLink className="h-4 w-4" /> Kaynak linki
-          </a>
-        )}
 
         <div className="mt-6 flex items-center gap-4 border-y border-ink-500/15 py-3 text-sm text-ink-500">
           <span className="flex items-center gap-1"><Eye className="h-4 w-4" /> {news.views_count} görüntülenme</span>
@@ -213,7 +181,7 @@ export default function NewsDetailPage() {
                     <span className="font-display text-sm font-semibold text-ink-800">{c.display_name}</span>
                     <span className="text-xs text-ink-500">{timeAgo(c.created_at)}</span>
                   </div>
-                  <p className="mt-1 whitespace-pre-line text-sm text-ink-700">{c.body}</p>
+                  <p className="mt-1 whitespace-pre-line text-sm text-ink-700 [overflow-wrap:anywhere]">{c.body}</p>
                 </div>
               ))
             )}

@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Map, Search, LogIn, LogOut, Menu, X, User, Sun, Moon, Settings } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { supabase, CATEGORIES } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/useTheme';
+import { useTrendingTags } from '@/hooks/useTrendingTags';
 
 interface Props {
   onSearch: (q: string) => void;
@@ -12,6 +13,7 @@ interface Props {
 export default function TopBar({ onSearch }: Props) {
   const { session, profile } = useAuth();
   const { theme, toggle } = useTheme();
+  const { tags: trending } = useTrendingTags();
   const [q, setQ] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -48,7 +50,7 @@ export default function TopBar({ onSearch }: Props) {
           </span>
         </Link>
 
-        <form onSubmit={submit} className="relative ml-2 hidden flex-1 md:block">
+        <form onSubmit={submit} className="relative ml-2 hidden min-w-0 flex-1 md:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
           <input
             type="search"
@@ -59,21 +61,26 @@ export default function TopBar({ onSearch }: Props) {
           />
         </form>
 
-        <nav className="hidden items-center gap-1 lg:flex">
-          {CATEGORIES.map((c) => (
+        <nav className="hidden min-w-0 items-center gap-0.5 lg:flex">
+          <Link
+            to="/kategori/gundem"
+            className="rounded-md px-2.5 py-1.5 text-sm font-semibold text-terracotta-400 transition-colors hover:bg-ink-700 hover:text-terracotta-400"
+          >
+            Gündem
+          </Link>
+          {trending.map((t) => (
             <Link
-              key={c.key}
-              to={`/kategori/${c.key}`}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:bg-ink-700 ${
-                c.key === 'gundem' ? 'font-semibold text-terracotta-400 hover:text-terracotta-400' : 'text-cream-100/80 hover:text-cream-50'
-              }`}
+              key={t.tag}
+              to={`/etiket/${encodeURIComponent(t.tag)}`}
+              title={`${t.news_count} haber · ${t.views} görüntülenme · ${t.comments} yorum · ${t.shares} paylaşım`}
+              className="max-w-[120px] truncate rounded-md px-2.5 py-1.5 text-sm font-medium text-cream-100/80 transition-colors hover:bg-ink-700 hover:text-cream-50"
             >
-              {c.label}
+              #{t.tag}
             </Link>
           ))}
           <Link
             to="/arsiv"
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-cream-100/80 transition-colors hover:bg-ink-700 hover:text-cream-50"
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-cream-100/80 transition-colors hover:bg-ink-700 hover:text-cream-50"
           >
             Arşiv
           </Link>
@@ -156,16 +163,21 @@ export default function TopBar({ onSearch }: Props) {
             />
           </form>
           <div className="grid grid-cols-3 gap-1">
-            {CATEGORIES.map((c) => (
+            <Link
+              to="/kategori/gundem"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-md px-3 py-2 text-sm font-semibold text-terracotta-400 hover:bg-ink-700"
+            >
+              Gündem
+            </Link>
+            {trending.map((t) => (
               <Link
-                key={c.key}
-                to={`/kategori/${c.key}`}
+                key={t.tag}
+                to={`/etiket/${encodeURIComponent(t.tag)}`}
                 onClick={() => setMobileOpen(false)}
-                className={`rounded-md px-3 py-2 text-sm hover:bg-ink-700 ${
-                  c.key === 'gundem' ? 'font-semibold text-terracotta-400' : 'text-cream-100'
-                }`}
+                className="truncate rounded-md px-3 py-2 text-sm text-cream-100 hover:bg-ink-700"
               >
-                {c.label}
+                #{t.tag}
               </Link>
             ))}
             <Link

@@ -81,6 +81,12 @@ export interface Province {
   region: string | null;
 }
 
+export interface NewsAttachment {
+  name: string; // kullanıcının yazacağı ad: </name>
+  url: string;
+  type: string; // mime
+}
+
 export interface News {
   id: string;
   title: string;
@@ -98,6 +104,10 @@ export interface News {
   x_signal: number;
   is_archive: boolean;
   archive_collection: string | null;
+  attachments: NewsAttachment[] | null;
+  tags: string[] | null;
+  lat?: number | null;
+  lon?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -189,8 +199,6 @@ export function timeAgo(iso: string): string {
   if (mo < 12) return `${mo} ay önce`;
   return `${Math.floor(mo / 12)} yıl önce`;
 }
-
-
 export interface ArchiveItem {
   id: string;
   title: string;

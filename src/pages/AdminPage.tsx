@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type * as GeoJSON from 'geojson';
-import { Loader2, MapPin, Newspaper, ShieldAlert, Trash2, Undo2, Eraser, Link2, Check, X, EyeOff, Book, Upload, FileText } from 'lucide-react';
-import { supabase, CATEGORIES, categoryLabel, timeAgo, type News } from '@/lib/supabase';
+import { Loader2, MapPin, Newspaper, ShieldAlert, Trash2, Undo2, Eraser, Link2, Check, X, EyeOff, Book, Upload, FileText, Paperclip, ImageIcon, CornerDownLeft, Pencil, ArrowLeft, Search } from 'lucide-react';
+import { supabase, CATEGORIES, categoryLabel, timeAgo, type News, type NewsAttachment } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
-import { useProvinces } from '@/hooks/useProvinces';
+import { useProvinces, findProvinceByCode } from '@/hooks/useProvinces';
+import NewsArticleView from '@/components/NewsArticleView';
+import { useTrendingTags, invalidateTrendingTags } from '@/hooks/useTrendingTags';
+import { MAX_TAGS, TREND_DAYS, parseTags } from '@/lib/tags';
 import ZoneEditor, { type DrawMode, type ShapeState } from '@/components/ZoneEditor';
 import LocationPicker, { type LonLat } from '@/components/LocationPicker';
 import { PRESET_COLORS, ZONE_TYPES, zoneTypeMeta, type MapZone } from '@/lib/zones';
@@ -45,12 +48,12 @@ export default function AdminPage() {
   const tabs: { key: Tab; label: string; icon: typeof Newspaper }[] = [
     { key: 'map', label: 'Harita işaretleri', icon: MapPin },
     { key: 'news', label: 'Haber ekle', icon: Newspaper },
-    { key: 'moderate', label: 'Haberleri yönet', icon: Check },
+    { key: 'moderate', label: 'Haberleri yönet / düzenle', icon: Check },
     { key: "arsiv", label: "Arşiv dosyası ekle", icon: Book },
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-8">
       <h1 className="font-display text-3xl font-bold text-ink-800">Yönetim paneli</h1>
       <div className="mt-5 flex flex-wrap gap-2 border-b border-cream-200 pb-3">
         {tabs.map((t) => (
@@ -68,7 +71,7 @@ export default function AdminPage() {
       <div className="mt-6">
         {tab === 'map' && <MapTab userId={session.user.id} />}
         {tab === 'news' && <NewsForm userId={session.user.id} />}
-        {tab === 'moderate' && <ModerateNews />}
+        {tab === 'moderate' && <ModerateNews userId={session.user.id} />}
         {tab === 'arsiv' && <ArsivForm userId={session.user.id} />}
       </div>
     </div>
@@ -305,23 +308,153 @@ function ArsivForm({ userId }: { userId: string }) {
 
 /* ---------------- Haber ekle ---------------- */
 
-function NewsForm({ userId }: { userId: string }) {
+function NewsForm({
+  userId,
+  editing,
+  onDone,
+}: {
+  userId: string;
+  editing?: News;
+  onDone?: (saved: boolean) => void;
+}) {
   const { provinces } = useProvinces();
-  const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
-  const [body, setBody] = useState('');
-  const [category, setCategory] = useState('gundem');
-  const [province, setProvince] = useState('');
-  const [point, setPoint] = useState<LonLat | null>(null);
-  const [imageUrl, setImageUrl] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
+  const isEdit = Boolean(editing);
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [summary, setSummary] = useState(editing?.summary ?? '');
+  const [body, setBody] = useState(editing?.body ?? '');
+  const [category, setCategory] = useState<string>(editing?.category ?? 'gundem');
+  const [status, setStatus] = useState<string>(editing?.status ?? 'approved');
+  const [province, setProvince] = useState(editing?.province_code ?? '');
+  const [point, setPoint] = useState<LonLat | null>(
+    editing && typeof editing.lon === 'number' && typeof editing.lat === 'number' ? [editing.lon, editing.lat] : null,
+  );
+  const [imageUrl, setImageUrl] = useState(editing?.image_url ?? '');
+  const [sourceUrl, setSourceUrl] = useState(editing?.source_url ?? '');
+  const [attachments, setAttachments] = useState<NewsAttachment[]>(editing?.attachments ?? []);
+  const [tags, setTags] = useState<string[]>(editing?.tags ?? []);
+  const [tagInput, setTagInput] = useState('');
+  const { tags: trendingTags } = useTrendingTags();
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  async function onPickFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setMsg(null);
+    const added: NewsAttachment[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > 25 * 1024 * 1024) {
+        setMsg({ ok: false, text: `${file.name} 25 MB'tan büyük, atlandı.` });
+        continue;
+      }
+      const ext = file.name.includes('.') ? file.name.split('.').pop() : 'bin';
+      const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage
+        .from('news-files')
+        .upload(path, file, { contentType: file.type || undefined });
+      if (error) {
+        setMsg({ ok: false, text: `${file.name} yüklenemedi: ${error.message}` });
+        continue;
+      }
+      const { data } = supabase.storage.from('news-files').getPublicUrl(path);
+      // Aynı ad iki kez eklenirse ayırt edilsin
+      let name = file.name;
+      const taken = new Set([...attachments, ...added].map((a) => a.name.toLowerCase()));
+      let n = 2;
+      while (taken.has(name.toLowerCase())) {
+        name = file.name.replace(/(\.[^.]+)?$/, ` (${n++})$1`);
+      }
+      added.push({ name, url: data.publicUrl, type: file.type });
+    }
+    setAttachments((prev) => [...prev, ...added]);
+    setUploading(false);
+  }
+
+  function insertToken(name: string) {
+    const token = `</${name}>`;
+    const el = bodyRef.current;
+    if (!el) {
+      setBody((b) => `${b}${b ? '\n' : ''}${token}\n`);
+      return;
+    }
+    const s = el.selectionStart ?? body.length;
+    const e = el.selectionEnd ?? body.length;
+    const next = `${body.slice(0, s)}\n${token}\n${body.slice(e)}`;
+    setBody(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = s + token.length + 2;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  function mergeTags(list: string[], raw: string): string[] {
+    const next = [...list];
+    for (const t of parseTags(raw)) {
+      if (!next.includes(t) && next.length < MAX_TAGS) next.push(t);
+    }
+    return next;
+  }
+
+  function onTagKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' || e.key === ',' || e.key === ' ') {
+      e.preventDefault();
+      if (tagInput.trim()) {
+        setTags((prev) => mergeTags(prev, tagInput));
+        setTagInput('');
+      }
+    } else if (e.key === 'Backspace' && !tagInput && tags.length) {
+      setTags((prev) => prev.slice(0, -1));
+    }
+  }
+
+  function removeAttachment(a: NewsAttachment) {
+    setAttachments((prev) => prev.filter((x) => x.url !== a.url));
+    setBody((b) => b.split(`</${a.name}>`).join(''));
+    if (imageUrl === a.url) setImageUrl('');
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
+    const finalTags = mergeTags(tags, tagInput);
+
+    if (editing) {
+      const { data: upd, error: updErr } = await supabase
+        .from('news')
+        .update({
+          title: title.trim(),
+          summary: summary.trim() || null,
+          body: body.trim() || null,
+          category,
+          status,
+          province_code: province || null,
+          lon: point ? point[0] : null,
+          lat: point ? point[1] : null,
+          image_url: imageUrl.trim() || null,
+          source_url: sourceUrl.trim() || null,
+          attachments,
+          tags: finalTags,
+        })
+        .eq('id', editing.id)
+        .select('id');
+      setBusy(false);
+      if (updErr) {
+        setMsg({ ok: false, text: `Kaydedilemedi: ${updErr.message}` });
+        return;
+      }
+      if (!upd || upd.length === 0) {
+        setMsg({ ok: false, text: 'Güncellenemedi (yetki ya da kayıt bulunamadı).' });
+        return;
+      }
+      invalidateTrendingTags();
+      onDone?.(true);
+      return;
+    }
+
     const { data, error } = await supabase
       .from('news')
       .insert({
@@ -334,6 +467,8 @@ function NewsForm({ userId }: { userId: string }) {
         lat: point ? point[1] : null,
         image_url: imageUrl.trim() || null,
         source_url: sourceUrl.trim() || null,
+        attachments,
+        tags: finalTags,
         status: 'approved',
         source_type: 'admin',
         submitted_by: userId,
@@ -345,13 +480,19 @@ function NewsForm({ userId }: { userId: string }) {
       setMsg({ ok: false, text: `Kaydedilemedi: ${error.message}` });
       return;
     }
+    invalidateTrendingTags();
     setMsg({ ok: true, text: 'Haber yayınlandı.', id: data?.id });
     setTitle(''); setSummary(''); setBody(''); setImageUrl(''); setSourceUrl('');
+    setAttachments([]);
+    setTags([]); setTagInput('');
     setPoint(null); setProvince('');
   }
 
+  const provinceObj = findProvinceByCode(provinces, province || null);
+
   return (
-    <form onSubmit={submit} className="max-w-2xl space-y-4 rounded-xl border border-cream-200 bg-white p-6 shadow-card">
+    <div className="grid items-start gap-6 lg:grid-cols-2">
+    <form onSubmit={submit} className="min-w-0 space-y-4 rounded-xl border border-cream-200 bg-white p-6 shadow-card">
       <div>
         <label className={labelCls}>Başlık *</label>
         <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} required />
@@ -362,8 +503,100 @@ function NewsForm({ userId }: { userId: string }) {
       </div>
       <div>
         <label className={labelCls}>Haber metni</label>
-        <textarea className={`${inputCls} min-h-[140px]`} value={body} onChange={(e) => setBody(e.target.value)} />
+        <textarea
+          ref={bodyRef}
+          className={`${inputCls} min-h-[140px]`}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+        />
+        <p className="mt-1 text-xs text-ink-500">
+          Metnin içine <code className="rounded bg-cream-100 px-1">{'</dosyaadı>'}</code> yazarsan o dosya/fotoğraf haberde tam o yerde, aynı sekmede açılır.
+        </p>
       </div>
+
+      <div>
+        <label className={labelCls}>Dosya / fotoğraf ekle</label>
+        <label className={`${btnGhost} cursor-pointer`}>
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploading ? 'Yükleniyor…' : 'Dosya seç (birden fazla olabilir)'}
+          <input
+            type="file"
+            multiple
+            className="hidden"
+            disabled={uploading}
+            onChange={(e) => { onPickFiles(e.target.files); e.target.value = ''; }}
+          />
+        </label>
+        {attachments.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {attachments.map((a) => (
+              <li key={a.url} className="flex flex-wrap items-center gap-2 rounded-lg border border-cream-200 px-3 py-2 text-sm">
+                {a.type.startsWith('image/') ? <ImageIcon className="h-4 w-4 text-ink-500" /> : <Paperclip className="h-4 w-4 text-ink-500" />}
+                <span className="min-w-0 flex-1 truncate font-medium text-ink-800">{a.name}</span>
+                <button type="button" className={btnGhost} onClick={() => insertToken(a.name)}>
+                  <CornerDownLeft className="h-3.5 w-3.5" /> Metne ekle
+                </button>
+                {a.type.startsWith('image/') && (
+                  <button type="button" className={btnGhost} onClick={() => setImageUrl(a.url)}>
+                    {imageUrl === a.url ? 'Kapak ✓' : 'Kapak yap'}
+                  </button>
+                )}
+                <button type="button" className={btnGhost} onClick={() => removeAttachment(a)} aria-label="Kaldır">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <label className={labelCls}>Etiketler (en fazla {MAX_TAGS})</label>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cream-200 bg-white px-2 py-2 focus-within:border-neon-500">
+          {tags.map((t) => (
+            <span key={t} className="inline-flex items-center gap-1 rounded-full bg-neon-500/15 px-2.5 py-1 text-xs font-medium text-neon-600">
+              #{t}
+              <button type="button" onClick={() => setTags((prev) => prev.filter((x) => x !== t))} aria-label={`${t} etiketini kaldır`}>
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+          <input
+            className="min-w-[8rem] flex-1 bg-transparent px-1 py-0.5 text-sm text-ink-800 outline-none"
+            value={tagInput}
+            disabled={tags.length >= MAX_TAGS}
+            onChange={(e) => setTagInput(e.target.value)}
+            onKeyDown={onTagKey}
+            onBlur={() => {
+              if (tagInput.trim()) {
+                setTags((prev) => mergeTags(prev, tagInput));
+                setTagInput('');
+              }
+            }}
+            placeholder={tags.length >= MAX_TAGS ? 'En fazla 5 etiket' : 'deprem, seçim… (Enter ya da boşlukla ekle)'}
+          />
+        </div>
+        <p className="mt-1 text-xs text-ink-500">
+          Üst menüde, son {TREND_DAYS} günde en çok haber alan, görüntülenen, yorumlanan ve paylaşılan 6 etiket görünür.
+        </p>
+        {trendingTags.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-ink-500">Şu an trend:</span>
+            {trendingTags.map((t) => (
+              <button
+                key={t.tag}
+                type="button"
+                className={btnGhost}
+                disabled={tags.includes(t.tag) || tags.length >= MAX_TAGS}
+                onClick={() => setTags((prev) => mergeTags(prev, t.tag))}
+              >
+                #{t.tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls}>Kategori</label>
@@ -371,9 +604,20 @@ function NewsForm({ userId }: { userId: string }) {
             {CATEGORIES.map((c) => (<option key={c.key} value={c.key}>{c.label}</option>))}
           </select>
         </div>
+        {isEdit && (
+          <div>
+            <label className={labelCls}>Durum</label>
+            <select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="approved">Yayında</option>
+              <option value="pending">Beklemede</option>
+              <option value="hidden">Gizli</option>
+              <option value="rejected">Reddedildi</option>
+            </select>
+          </div>
+        )}
         <div>
-          <label className={labelCls}>Görsel adresi</label>
-          <input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
+          <label className={labelCls}>Kapak görseli adresi</label>
+          <input className={inputCls} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://... ya da yukarıdan 'Kapak yap'" />
         </div>
         <div>
           <label className={labelCls}>Kaynak bağlantısı</label>
@@ -402,9 +646,16 @@ function NewsForm({ userId }: { userId: string }) {
           <button type="button" className={`${btnGhost} mt-2`} onClick={() => setPoint(null)}>Noktayı kaldır</button>
         )}
       </div>
-      <button type="submit" disabled={busy || !title.trim()} className={btnPrimary}>
-        {busy && <Loader2 className="h-4 w-4 animate-spin" />} Yayınla
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={busy || uploading || !title.trim()} className={btnPrimary}>
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />} {isEdit ? 'Değişiklikleri kaydet' : 'Yayınla'}
+        </button>
+        {isEdit && (
+          <button type="button" className={btnGhost} onClick={() => onDone?.(false)}>
+            Vazgeç
+          </button>
+        )}
+      </div>
       {msg && (
         <p className={`text-sm ${msg.ok ? 'text-neon-500' : 'text-terracotta-600'}`}>
           {msg.text}{' '}
@@ -412,6 +663,31 @@ function NewsForm({ userId }: { userId: string }) {
         </p>
       )}
     </form>
+
+    {/* Canlı önizleme: haber sayfasında nasıl görüneceği */}
+    <aside className="min-w-0 lg:sticky lg:top-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">Önizleme</h2>
+        <span className="text-xs text-ink-400">Haber sayfasında böyle görünecek</span>
+      </div>
+      <div className="max-h-[calc(100vh-6rem)] overflow-y-auto overflow-x-hidden rounded-xl border border-cream-200 bg-cream-50 p-5 shadow-card">
+        <NewsArticleView
+          category={category}
+          province={provinceObj}
+          timeLabel={isEdit && editing ? timeAgo(editing.created_at) : 'Şimdi'}
+          title={title}
+          summary={summary}
+          imageUrl={imageUrl}
+          body={body}
+          attachments={attachments}
+          tags={mergeTags(tags, tagInput)}
+          sourceUrl={sourceUrl}
+          linkProvince={false}
+          placeholder
+        />
+      </div>
+    </aside>
+    </div>
   );
 }
 
@@ -665,24 +941,26 @@ function MapTab({ userId }: { userId: string }) {
 
 /* ---------------- Haberleri yönet ---------------- */
 
-function ModerateNews() {
-  const [filter, setFilter] = useState<'pending' | 'approved' | 'hidden' | 'rejected'>('pending');
+function ModerateNews({ userId }: { userId: string }) {
+  const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'hidden' | 'rejected'>('approved');
   const [rows, setRows] = useState<News[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
+  const [editing, setEditing] = useState<News | null>(null);
+  const [qInput, setQInput] = useState('');
+  const [q, setQ] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('news')
-      .select('*')
-      .eq('status', filter)
-      .order('created_at', { ascending: false })
-      .limit(50);
+    let query = supabase.from('news').select('*');
+    if (filter !== 'all') query = query.eq('status', filter);
+    if (q) query = query.ilike('title', `%${q}%`);
+    const { data, error } = await query.order('created_at', { ascending: false }).limit(50);
     setErr(error ? error.message : null);
     setRows((data as News[]) ?? []);
     setLoading(false);
-  }, [filter]);
+  }, [filter, q]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -692,20 +970,42 @@ function ModerateNews() {
     void load();
   }
 
+  if (editing) {
+    return (
+      <div>
+        <button className={`${btnGhost} mb-4`} onClick={() => setEditing(null)}>
+          <ArrowLeft className="h-3.5 w-3.5" /> Listeye dön
+        </button>
+        <h2 className="mb-3 font-display text-xl font-bold text-ink-800">Haberi düzenle</h2>
+        <NewsForm
+          key={editing.id}
+          userId={userId}
+          editing={editing}
+          onDone={(saved) => {
+            setEditing(null);
+            if (saved) setOkMsg('Haber güncellendi.');
+            void load();
+          }}
+        />
+      </div>
+    );
+  }
+
   const filters = [
-    { key: 'pending', label: 'Bekleyen' },
+    { key: 'all', label: 'Tümü' },
     { key: 'approved', label: 'Yayında' },
+    { key: 'pending', label: 'Bekleyen' },
     { key: 'hidden', label: 'Gizli' },
     { key: 'rejected', label: 'Reddedilen' },
   ] as const;
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         {filters.map((f) => (
           <button
             key={f.key}
-            onClick={() => setFilter(f.key)}
+            onClick={() => { setFilter(f.key); setOkMsg(null); }}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
               filter === f.key ? 'bg-neon-500 text-ink-900' : 'border border-cream-200 bg-white text-ink-700 hover:border-neon-500'
             }`}
@@ -713,7 +1013,20 @@ function ModerateNews() {
             {f.label}
           </button>
         ))}
+        <form
+          className="ml-auto flex items-center gap-2"
+          onSubmit={(e) => { e.preventDefault(); setQ(qInput.trim()); }}
+        >
+          <input
+            className={`${inputCls} !w-56`}
+            placeholder="Başlıkta ara…"
+            value={qInput}
+            onChange={(e) => setQInput(e.target.value)}
+          />
+          <button type="submit" className={btnGhost}><Search className="h-3.5 w-3.5" /> Ara</button>
+        </form>
       </div>
+      {okMsg && <p className="mb-3 text-sm text-neon-500">{okMsg}</p>}
       {err && <p className="mb-3 text-sm text-terracotta-600">{err}</p>}
       {loading ? (
         <Loader2 className="h-5 w-5 animate-spin text-neon-500" />
@@ -725,15 +1038,22 @@ function ModerateNews() {
             <li key={n.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <Link to={`/haber/${n.id}`} className="block truncate text-sm font-semibold text-ink-800 hover:underline">{n.title}</Link>
-                <p className="text-xs text-ink-500">{categoryLabel(n.category)} · {timeAgo(n.created_at)}</p>
+                <p className="text-xs text-ink-500">
+                  {categoryLabel(n.category)} · {timeAgo(n.created_at)}
+                  {filter === 'all' && ` · ${({ approved: 'Yayında', pending: 'Beklemede', hidden: 'Gizli', rejected: 'Reddedildi' } as Record<string, string>)[n.status] ?? n.status}`}
+                  {(n.attachments?.length ?? 0) > 0 && ` · ${n.attachments!.length} ek`}
+                </p>
               </div>
-              {filter !== 'approved' && (
+              <button className={btnGhost} onClick={() => { setEditing(n); setOkMsg(null); }}>
+                <Pencil className="h-3.5 w-3.5" /> Düzenle
+              </button>
+              {n.status !== 'approved' && (
                 <button className={btnGhost} onClick={() => setStatus(n.id, 'approved')}><Check className="h-3.5 w-3.5" /> Onayla</button>
               )}
-              {filter === 'pending' && (
+              {n.status === 'pending' && (
                 <button className={btnGhost} onClick={() => setStatus(n.id, 'rejected')}><X className="h-3.5 w-3.5" /> Reddet</button>
               )}
-              {filter === 'approved' && (
+              {n.status === 'approved' && (
                 <button className={btnGhost} onClick={() => setStatus(n.id, 'hidden')}><EyeOff className="h-3.5 w-3.5" /> Gizle</button>
               )}
             </li>

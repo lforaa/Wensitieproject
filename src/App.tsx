@@ -7,6 +7,7 @@ import NewsDetailPage from '@/pages/NewsDetailPage';
 import ProvincePage from '@/pages/ProvincePage';
 import CategoryPage from '@/pages/CategoryPage';
 import SearchPage from '@/pages/SearchPage';
+import TagPage from '@/pages/TagPage';
 import ArchiveDetailPage from '@/pages/ArchiveDetailPage';
 import LoginPage from '@/pages/LoginPage';
 import AdminPage from '@/pages/AdminPage';
@@ -37,6 +38,7 @@ function Shell() {
           <Route path="/haber/:id" element={<NewsDetailPage />} />
           <Route path="/il/:code" element={<ProvincePage />} />
           <Route path="/kategori/:key" element={<CategoryPage />} />
+          <Route path="/etiket/:tag" element={<TagPage />} />
           <Route path="/ara" element={<SearchPage />} />
           <Route path="/arsiv" element={<ArchivePage />} />
           <Route path="/arsiv/:id" element={<ArchiveDetailPage />} />

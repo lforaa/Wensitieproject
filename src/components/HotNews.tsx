@@ -5,6 +5,7 @@ import { supabase, type News, type Province } from '@/lib/supabase';
 import { findProvinceByCode } from '@/hooks/useProvinces';
 import { EmptyStateLight } from '@/components/EmptyState';
 import { categoryLabel, timeAgo } from '@/lib/supabase';
+import { RECENT_DAYS, recentSince } from '@/lib/recent';
 
 interface Props {
   provinces: Province[];
@@ -19,8 +20,8 @@ export default function HotNews({ provinces }: Props) {
       .select('*')
       .eq('status', 'approved')
       .eq('is_archive', false)
+      .gte('created_at', recentSince())
       .order('created_at', { ascending: false })
-      .limit(7)
       .then(({ data }) => setItems((data as News[]) ?? []));
   }, []);
 
@@ -33,8 +34,8 @@ export default function HotNews({ provinces }: Props) {
         <SectionHeader icon={Flame} title="Sıcak haberler" />
         <EmptyStateLight
           icon={Newspaper}
-          title="Henüz sıcak haber yok"
-          message="Paylaşılan son haberler burada büyük manşet ve yan haberler olarak görünecek."
+          title={`Son ${RECENT_DAYS} günde haber yok`}
+          message={`Son ${RECENT_DAYS} gün içinde yayınlanan tüm haberler burada büyük manşet ve yan haberler olarak görünecek.`}
           hint="İlk haber admin onayından sonra yayınlanacak."
         />
       </section>
@@ -46,7 +47,7 @@ export default function HotNews({ provinces }: Props) {
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-10">
-      <SectionHeader icon={Flame} title="Sıcak haberler" />
+      <SectionHeader icon={Flame} title="Sıcak haberler" subtitle={`Son ${RECENT_DAYS} gün · ${items.length} haber`} />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <Link
           to={`/haber/${lead.id}`}
@@ -90,8 +91,8 @@ export default function HotNews({ provinces }: Props) {
           </div>
         </Link>
 
-        <div className="flex flex-col gap-3">
-          {rest.slice(0, 6).map((n) => (
+        <div className="flex flex-col gap-3 lg:max-h-[520px] lg:overflow-y-auto lg:pr-1 scrollbar-thin">
+          {rest.map((n) => (
             <Link
               key={n.id}
               to={`/haber/${n.id}`}
@@ -122,11 +123,12 @@ export default function HotNews({ provinces }: Props) {
   );
 }
 
-function SectionHeader({ icon: Icon, title }: { icon: typeof Flame; title: string }) {
+function SectionHeader({ icon: Icon, title, subtitle }: { icon: typeof Flame; title: string; subtitle?: string }) {
   return (
     <div className="mb-5 flex items-center gap-2">
       <Icon className="h-5 w-5 text-terracotta-500" />
       <h2 className="font-display text-xl font-bold text-ink-800 sm:text-2xl">{title}</h2>
+      {subtitle && <span className="ml-1 text-xs text-ink-500">{subtitle}</span>}
     </div>
   );
 }

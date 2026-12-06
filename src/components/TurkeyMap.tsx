@@ -8,6 +8,7 @@ import { findProvinceByCode } from '@/hooks/useProvinces';
 import trCities from '@/data/tr-cities.json';
 import type * as GeoJSON from 'geojson';
 import { zonesToFeatureCollection, type MapZone } from '@/lib/zones';
+import { RECENT_DAYS, recentSince } from '@/lib/recent';
 
 interface Props {
   provinces: Province[];
@@ -220,15 +221,15 @@ export default function TurkeyMap({ provinces, className }: Props) {
       .select('id, title, category, created_at')
       .eq('status', 'approved')
       .eq('province_code', code)
-      .order('created_at', { ascending: false })
-      .limit(20);
+      .gte('created_at', recentSince())
+      .order('created_at', { ascending: false });
 
     const el = document.getElementById(`pop-list-${code}`);
     if (!el) return;
 
     const list = (data as Pick<News, 'id' | 'title' | 'category' | 'created_at'>[]) ?? [];
     if (list.length === 0) {
-      el.innerHTML = `<div class="px-3 py-6 text-center text-sm text-ink-400"><p class="font-medium text-cream-100/70">Henüz haber yok</p><p class="mt-1 text-xs">${findProvinceByCode(provinces, code)?.name ?? ''} ili için paylaşılacak ilk haber sen ol.</p></div>`;
+      el.innerHTML = `<div class="px-3 py-6 text-center text-sm text-ink-400"><p class="font-medium text-cream-100/70">Son ${RECENT_DAYS} günde haber yok</p><p class="mt-1 text-xs">${findProvinceByCode(provinces, code)?.name ?? ''} ili için son ${RECENT_DAYS} günde yayınlanmış haber yok. Eskiler için “Tümü”ne tıkla.</p></div>`;
       return;
     }
     el.innerHTML =
@@ -248,6 +249,7 @@ export default function TurkeyMap({ provinces, className }: Props) {
       .from('news')
       .select('id, title, category, province_code, created_at, lat, lon')
       .eq('status', 'approved')
+      .gte('created_at', recentSince())
       .not('province_code', 'is', null);
 
     const rows =
