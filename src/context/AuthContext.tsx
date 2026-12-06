@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured, type Profile, type UserRole } from '@/lib/supabase';
+import { getDeviceId } from '@/lib/device';
 
 interface AuthState {
   session: Session | null;
@@ -41,7 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session) {
+        setTimeout(() => {
+          supabase.rpc('log_device', { p_device_id: getDeviceId() }).then(() => {});
+        }, 0);
+      }
       (async () => {
         if (session) {
           await loadProfile(session);

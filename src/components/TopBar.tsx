@@ -84,6 +84,12 @@ export default function TopBar({ onSearch }: Props) {
           >
             Arşiv
           </Link>
+          <Link
+            to="/haber-paylas"
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-cream-100/80 transition-colors hover:bg-ink-700 hover:text-cream-50"
+          >
+            Haber paylaş
+          </Link>
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
@@ -186,6 +192,13 @@ export default function TopBar({ onSearch }: Props) {
               className="rounded-md px-3 py-2 text-sm text-cream-100 hover:bg-ink-700"
             >
               Arşiv
+            </Link>
+            <Link
+              to="/haber-paylas"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-md px-3 py-2 text-sm text-cream-100 hover:bg-ink-700"
+            >
+              Haber paylaş
             </Link>
           </div>
         </div>

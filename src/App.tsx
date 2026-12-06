@@ -13,6 +13,7 @@ import LoginPage from '@/pages/LoginPage';
 import AdminPage from '@/pages/AdminPage';
 import SettingsPage from '@/pages/SettingsPage';
 import ArchivePage from '@/pages/ArchivePage';
+import SubmitNewsPage from '@/pages/SubmitNewsPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 
 function Shell() {
@@ -42,6 +43,7 @@ function Shell() {
           <Route path="/ara" element={<SearchPage />} />
           <Route path="/arsiv" element={<ArchivePage />} />
           <Route path="/arsiv/:id" element={<ArchiveDetailPage />} />
+          <Route path="/haber-paylas" element={<SubmitNewsPage />} />
           <Route path="/giris" element={<LoginPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/ayarlar" element={<SettingsPage />} />

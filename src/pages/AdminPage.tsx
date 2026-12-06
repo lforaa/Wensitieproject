@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type * as GeoJSON from 'geojson';
-import { Loader2, MapPin, Newspaper, ShieldAlert, Trash2, Undo2, Eraser, Link2, Check, X, EyeOff, Book, Upload, FileText, Paperclip, ImageIcon, CornerDownLeft, Pencil, ArrowLeft, Search } from 'lucide-react';
+import { Loader2, MapPin, Newspaper, ShieldAlert, Trash2, Undo2, Eraser, Link2, Check, X, EyeOff, Book, Upload, FileText, Paperclip, ImageIcon, CornerDownLeft, Pencil, ArrowLeft, Search, Clock } from 'lucide-react';
 import { supabase, CATEGORIES, categoryLabel, timeAgo, type News, type NewsAttachment } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useProvinces, findProvinceByCode } from '@/hooks/useProvinces';
@@ -11,8 +11,9 @@ import { MAX_TAGS, TREND_DAYS, parseTags } from '@/lib/tags';
 import ZoneEditor, { type DrawMode, type ShapeState } from '@/components/ZoneEditor';
 import LocationPicker, { type LonLat } from '@/components/LocationPicker';
 import { PRESET_COLORS, ZONE_TYPES, zoneTypeMeta, type MapZone } from '@/lib/zones';
+import PendingReview from '@/components/PendingReview';
 
-type Tab = 'news' | 'map' | 'moderate' | 'arsiv';
+type Tab = 'news' | 'map' | 'moderate' | 'arsiv' | 'pending';
 
 const inputCls =
   'w-full rounded-lg border border-cream-200 bg-white px-3 py-2 text-sm text-ink-800 outline-none focus:border-neon-500';
@@ -50,6 +51,7 @@ export default function AdminPage() {
     { key: 'news', label: 'Haber ekle', icon: Newspaper },
     { key: 'moderate', label: 'Haberleri yönet / düzenle', icon: Check },
     { key: "arsiv", label: "Arşiv dosyası ekle", icon: Book },
+    { key: 'pending', label: 'Onay bekleyenler', icon: Clock },
   ];
 
   return (
@@ -70,6 +72,7 @@ export default function AdminPage() {
       </div>
       <div className="mt-6">
         {tab === 'map' && <MapTab userId={session.user.id} />}
+        {tab === 'pending' && <PendingReview />}
         {tab === 'news' && <NewsForm userId={session.user.id} />}
         {tab === 'moderate' && <ModerateNews userId={session.user.id} />}
         {tab === 'arsiv' && <ArsivForm userId={session.user.id} />}
