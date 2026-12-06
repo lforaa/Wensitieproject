@@ -189,3 +189,20 @@ export function timeAgo(iso: string): string {
   if (mo < 12) return `${mo} ay önce`;
   return `${Math.floor(mo / 12)} yıl önce`;
 }
+
+
+export interface ArchiveItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  archive_date: string | null;
+  category: string;
+  province_code: string | null;
+  lon: number | null;
+  lat: number | null;
+  file_url: string | null;
+  source_url: string | null;
+  created_by: string | null;
+  created_at: string;
+}
